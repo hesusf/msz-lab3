@@ -21,6 +21,18 @@ jobs:
       - name: Build Docker image
         run: docker build -t demo-app:${{ github.sha }} .
 
+      - name: Verify HTTP response
+        run: |
+          cid=$(docker run --rm -d --read-only --cap-drop ALL --security-opt no-new-privileges demo-app:${{ github.sha }})
+          trap 'docker stop "$cid"' EXIT
+          for i in {1..10}; do
+            if docker exec "$cid" node -e "fetch('http://127.0.0.1:3000').then(async r=>{const body=await r.text(); console.log(r.status,body); if(r.status!==200 || body!=='Hello, Security!') process.exit(1)})"; then
+              exit 0
+            fi
+            sleep 1
+          done
+          exit 1
+
       - name: Trivy Image Scan
         uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1
         with:
